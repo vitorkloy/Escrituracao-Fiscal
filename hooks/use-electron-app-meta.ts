@@ -13,7 +13,10 @@ export function useElectronAppMeta(isElectron: boolean) {
   }, [isElectron])
 
   const persistModuleSelection = useCallback(async (modulo: AppModule): Promise<boolean> => {
-    if (!isElectron) return false
+    if (!isElectron) {
+      setAppModule(modulo)
+      return true
+    }
     const ok = await window.electron.app.setModulo(modulo)
     if (ok) setAppModule(modulo)
     return ok

@@ -79,7 +79,7 @@ export function ModulePickerScreen({ onSelectModule }: ModulePickerScreenProps) 
               <span className="font-semibold">Relatório</span>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              Gerar Excel a partir de XMLs já na pasta (sem baixar de novo).
+              Excel a partir dos XMLs e validação IBS/CBS com a calculadora oficial.
             </p>
           </button>
           <button

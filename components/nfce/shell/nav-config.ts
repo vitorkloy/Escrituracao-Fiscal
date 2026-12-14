@@ -1,5 +1,6 @@
 import {
   busOutline,
+  calculatorOutline,
   cloudDownloadOutline,
   documentTextOutline,
   downloadOutline,
@@ -35,6 +36,7 @@ export const CTE_NAV_TABS: NavTabConfig[] = [
 
 export const RELATORIO_NAV_TABS: NavTabConfig[] = [
   { id: 'relatorio', label: 'Relatório', icon: documentTextOutline },
+  { id: 'ibs-cbs-oficial', label: 'IBS/CBS oficial', icon: calculatorOutline },
 ]
 
 export const XML_RETENCAO_NAV_TABS: NavTabConfig[] = [

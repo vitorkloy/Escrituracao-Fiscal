@@ -18,6 +18,7 @@ export type AppTab =
   | 'cte-importar-saida'
   | 'sat-importar'
   | 'sat-arquivos'
+  | 'ibs-cbs-oficial'
 
 /** Item da barra lateral (ícone Ionicons como data URI / nome). */
 export interface NavTabConfig {

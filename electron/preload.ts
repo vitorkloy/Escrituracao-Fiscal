@@ -267,6 +267,9 @@ contextBridge.exposeInMainWorld('electron', {
       ipcRenderer.invoke('relatorio:listar-xmls-ibs-cbs', pastaSaida),
     validarIbsCbs: (pastaSaida: string) =>
       ipcRenderer.invoke('relatorio:validar-ibs-cbs', pastaSaida),
+    statusCalculadoraRtc: () => ipcRenderer.invoke('relatorio:status-calculadora-rtc'),
+    validarIbsCbsOficial: (pastaSaida: string) =>
+      ipcRenderer.invoke('relatorio:validar-ibs-cbs-oficial', pastaSaida),
   },
 
   xmlRetencao: {
