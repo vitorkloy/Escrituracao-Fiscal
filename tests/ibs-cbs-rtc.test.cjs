@@ -410,3 +410,67 @@ test('totais ausentes continuam erro quando o item foi calculado', async () => {
   assert.equal(r.comparado, false)
   assert.match(r.erros.join(' '), /IBSCBSTot/)
 })
+
+test('cálculo simulado não fica conferido mesmo com valores iguais', async () => {
+  const oficial = espelhoNotaOk()
+  oficial.objetos[0].estadoItem = 'CALCULO_SIMULADO'
+  const fetchImpl = fetchRoteado({
+    [`GET ${URL}`]: { status: 404, body: '' },
+    [`POST ${URL}/base-calculo/base-calculo-unificada`]: { body: { baseRG: 100, avisos: [] } },
+    [`POST ${URL}/observabilidade/regime-geral`]: { body: oficial },
+  })
+  const nota = analise.analisarXmlIbsCbs(ler('nfe-55-ok.xml'))
+  const op2027 = analise.montarOperacaoRtc({ ...nota, ano: 2027 })
+  assert.equal(op2027.itens[0].aliquotasNominais.cbs, 0.9)
+  const r = await lote.validarXmlIbsCbsOficial(ler('nfe-55-ok.xml'), 'ok.xml', { fetchImpl, env: envUrl() })
+  assert.equal(r.comparado, false)
+  assert.match(r.itens[0].avisos.join(' '), /cálculo simulado/)
+  assert.match(r.itens[0].avisos.join(' '), /XML/)
+  assert.equal(
+    r.itens[0].divergencias.some((d) => d.codigo === 'aliquota'),
+    false
+  )
+})
+
+test('item com ISSQN pede natureza SERVICO e mercadoria continua BEM', () => {
+  const nota = analise.analisarXmlIbsCbs(ler('nfe-55-ok.xml'))
+  assert.equal(analise.montarBaseUnificada(nota, nota.itens[0]).natureza, 'BEM')
+  const servico = {
+    ...nota.itens[0],
+    componentes: { ...nota.itens[0].componentes, vISSQN: 5 },
+  }
+  const base = analise.montarBaseUnificada(nota, servico)
+  assert.equal(base.natureza, 'SERVICO')
+  assert.equal(base.vISSQN, 5)
+})
+
+test('item recusado não gera divergência de totais quando a calculadora devolve IBSCBSTot', async () => {
+  const fetchImpl = fetchRoteado({
+    [`GET ${URL}`]: { status: 404, body: '' },
+    [`POST ${URL}/base-calculo/base-calculo-unificada`]: { body: { baseRG: 100, avisos: [] } },
+    [`POST ${URL}/observabilidade/regime-geral`]: {
+      body: {
+        objetos: [
+          {
+            nObj: 1,
+            estadoItem: 'INCONSISTENCIA_ENTRADA',
+            erros: [{ code: 'REG-006', title: 'recusa', detail: 'exemplo' }],
+          },
+        ],
+        total: {
+          tribCalc: {
+            IBSCBSTot: {
+              vBCIBSCBS: '0',
+              gIBS: { gIBSUF: { vIBSUF: '0' }, gIBSMun: { vIBSMun: '0' }, vIBS: '0' },
+              gCBS: { vCBS: '0' },
+            },
+          },
+        },
+      },
+    },
+  })
+  const r = await lote.validarXmlIbsCbsOficial(ler('nfe-55-ok.xml'), 'ok.xml', { fetchImpl, env: envUrl() })
+  assert.equal(r.comparado, false)
+  assert.equal(r.totais.length, 0)
+  assert.ok(r.itens[0].divergencias.some((d) => d.codigo === 'entrada'))
+})

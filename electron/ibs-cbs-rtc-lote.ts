@@ -236,10 +236,11 @@ export async function validarXmlIbsCbsOficial(
   const comparado = compararNotaComOficial(nota, resposta, bases)
   const erros = [...fora, ...errosBase, ...errosCobertura]
   const recusouItem = comparado.itens.some((item) => item.divergencias.some((d) => d.codigo === 'entrada'))
+  const simulouAliquota = comparado.itens.some((item) => item.simulado)
   return {
     arquivo,
     disponivel: true,
-    comparado: erros.length === 0 && !recusouItem,
+    comparado: erros.length === 0 && !recusouItem && !simulouAliquota,
     chave: nota.chave,
     modelo: nota.modelo,
     itens: nota.itens.map((item, i) => ({

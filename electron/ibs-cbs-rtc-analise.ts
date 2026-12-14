@@ -357,11 +357,16 @@ export function montarOperacaoRtc(nota: NotaIbsCbsXml): OperacaoRtc {
   }
 }
 
+/** ISSQN só entra na base oficial quando a natureza é SERVICO. Item com a tag é serviço. */
+export function naturezaDaBase(item: ItemIbsCbsXml): 'BEM' | 'SERVICO' {
+  return item.componentes.vISSQN != null ? 'SERVICO' : 'BEM'
+}
+
 export function montarBaseUnificada(nota: NotaIbsCbsXml, item: ItemIbsCbsXml): Record<string, unknown> {
   return {
     anoFatoGerador: nota.ano,
     tipoDocumento: Number(nota.modelo) || 55,
-    natureza: 'bem',
+    natureza: naturezaDaBase(item),
     ...componentesPreenchidos(item.componentes),
   }
 }

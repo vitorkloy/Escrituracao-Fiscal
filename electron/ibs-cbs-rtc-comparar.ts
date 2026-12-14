@@ -125,7 +125,7 @@ export function compararItemComOficial(
   oficial: ObjetoObservabilidade | undefined,
   base: BaseOficialItem | undefined,
   ano: number
-): { divergencias: DivergenciaRtc[]; avisos: string[] } {
+): { divergencias: DivergenciaRtc[]; avisos: string[]; simulado: boolean } {
   const divergencias: DivergenciaRtc[] = []
   const avisos = [...(base?.avisos ?? [])]
 
@@ -140,7 +140,7 @@ export function compararItemComOficial(
         'Emissão a partir de 2026 sem CST, cClassTrib ou base no item'
       )
     }
-    return { divergencias, avisos }
+    return { divergencias, avisos, simulado: false }
   }
 
   if (item.cClassTrib && item.cst && item.cst !== item.cClassTrib.slice(0, 3)) {
@@ -168,10 +168,16 @@ export function compararItemComOficial(
 
   if (!oficial) {
     avisos.push(`Item ${item.numero}: a calculadora não devolveu objeto correspondente.`)
-    return { divergencias, avisos }
+    return { divergencias, avisos, simulado: false }
   }
 
   const estado = txt(oficial.estadoItem)
+  const simulado = estado === 'CALCULO_SIMULADO'
+  if (simulado) {
+    avisos.push(
+      `Item ${item.numero}: cálculo simulado. As alíquotas nominais saíram do XML e não foram validadas pela calculadora.`
+    )
+  }
   if (estado === 'INCONSISTENCIA_ENTRADA' || estado === 'FALHA_TECNICA' || estado === 'NAO_IMPLEMENTADO') {
     const erros = (oficial.erros ?? [])
       .map((e) => [e.code, e.title, e.detail].filter(Boolean).join(' — '))
@@ -188,7 +194,7 @@ export function compararItemComOficial(
 
   const ibs = oficial.tribCalc?.IBSCBS
   const g = (ibs?.gIBSCBS ?? null) as Record<string, unknown> | null
-  if (!g) return { divergencias, avisos }
+  if (!g) return { divergencias, avisos, simulado }
 
   const cstOficial = txt(ibs?.CST).replace(/\D/g, '').padStart(3, '0')
   const classOficial = txt(ibs?.cClassTrib).replace(/\D/g, '').padStart(6, '0')
@@ -236,7 +242,7 @@ export function compararItemComOficial(
   cmpNum(divergencias, 'valor', 'vIBS', item.vIbs, vIbsOficial, TOLERANCIA_VALOR_NT, 'vIBS do cálculo oficial')
   cmpNum(divergencias, 'valor', 'vCBS', item.vCbs, cbs.valor, TOLERANCIA_VALOR_NT, 'vCBS do cálculo oficial')
 
-  return { divergencias, avisos }
+  return { divergencias, avisos, simulado }
 }
 
 function totaisOficiais(resposta: RespostaObservabilidade): TotaisIbsCbsNota {
@@ -284,17 +290,18 @@ export function compararNotaComOficial(
   resposta: RespostaObservabilidade,
   bases: Map<number, BaseOficialItem>
 ): {
-  itens: Array<{ numero: number; divergencias: DivergenciaRtc[]; avisos: string[] }>
+  itens: Array<{ numero: number; divergencias: DivergenciaRtc[]; avisos: string[]; simulado: boolean }>
   totais: DivergenciaRtc[]
 } {
   const itens = nota.itens.map((item) => {
-    const { divergencias, avisos } = compararItemComOficial(
+    const { divergencias, avisos, simulado } = compararItemComOficial(
       item,
       objetoDoItem(resposta, item.numero),
       bases.get(item.numero),
       nota.ano
     )
-    return { numero: item.numero, divergencias, avisos }
+    return { numero: item.numero, divergencias, avisos, simulado }
   })
-  return { itens, totais: compararTotaisComOficial(nota.totais, resposta) }
+  const recusouItem = itens.some((item) => item.divergencias.some((d) => d.codigo === 'entrada'))
+  return { itens, totais: recusouItem ? [] : compararTotaisComOficial(nota.totais, resposta) }
 }
