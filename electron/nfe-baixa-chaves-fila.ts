@@ -152,10 +152,36 @@ function intervaloDe(valor: number | undefined): number {
 
 function quando(ms: number): string {
   try {
-    return new Date(ms).toISOString()
+    const partes = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date(ms))
+    const pegar = (tipo: Intl.DateTimeFormatPartTypes) => partes.find((p) => p.type === tipo)?.value ?? ''
+    return `${pegar('day')}/${pegar('month')}/${pegar('year')} ${pegar('hour')}:${pegar('minute')}`
   } catch {
     return String(ms)
   }
+}
+
+function mensagemDeBloqueio(cStat: '137' | '656', motivo: string): string {
+  const espera =
+    cStat === '137'
+      ? 'Nova consulta deste CNPJ só depois de 1 hora. As chaves seguintes foram adiadas.'
+      : 'Este CNPJ fica em espera por 1 hora. As chaves seguintes foram adiadas.'
+  const texto = motivo.trim()
+  if (!texto) {
+    const base =
+      cStat === '137' ? 'Nenhum documento localizado (cStat 137).' : 'Consumo indevido (cStat 656).'
+    return `${base} ${espera}`
+  }
+  const pontuado = /[.!?]$/.test(texto) ? texto : `${texto}.`
+  const comCstat = texto.includes(`cStat ${cStat}`) ? pontuado : `cStat ${cStat}. ${pontuado}`
+  return `${comCstat} ${espera}`
 }
 
 export async function processarFilaBaixaChaves(opts: OpcoesFilaBaixa): Promise<ResultadoChaveBaixa[]> {
@@ -262,12 +288,7 @@ export async function processarFilaBaixaChaves(opts: OpcoesFilaBaixa): Promise<R
           chave,
           status: cStat === '137' ? 'nao_encontrado' : 'bloqueado',
           cStat,
-          mensagem: mensagemSemSegredo(
-            cStat === '137'
-              ? `Nenhum documento localizado (cStat 137). ${motivo} Nova consulta deste CNPJ só depois de 1 hora. As chaves seguintes foram adiadas.`
-              : `Consumo indevido (cStat 656). ${motivo} Este CNPJ fica em espera por 1 hora. As chaves seguintes foram adiadas.`,
-            env
-          ),
+          mensagem: mensagemSemSegredo(mensagemDeBloqueio(cStat, motivo), env),
         })
         continue
       }

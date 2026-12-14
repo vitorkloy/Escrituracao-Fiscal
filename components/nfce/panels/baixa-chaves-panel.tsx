@@ -60,6 +60,7 @@ export function BaixaChavesPanel({
   const [certificado, setCertificado] = useState(false)
   const [intervalo, setIntervalo] = useState(2000)
   const [ocupado, setOcupado] = useState(false)
+  const [formAberto, setFormAberto] = useState(true)
   const [resultado, setResultado] = useState<ResultadoBaixa | null>(null)
 
   useEffect(() => {
@@ -114,6 +115,7 @@ export function BaixaChavesPanel({
         showToast('erro', r.mensagem || 'Não foi possível baixar.')
         return
       }
+      setFormAberto(false)
       showToast(
         'ok',
         `${r.resumo.baixados} XML(s) gravados, ${r.resumo.adiados} adiado(s), ${r.resumo.naoSuportados} NFC-e não suportada(s).`
@@ -126,9 +128,34 @@ export function BaixaChavesPanel({
   }
 
   return (
-    <div className="fade-in flex flex-col h-full">
-      <div className="p-6 pb-4 border-b border-[var(--border)]">
-        <h2 className="text-xl font-semibold mb-2 text-[var(--text-primary)]">Baixa de XML por lista de chaves</h2>
+    <div className="fade-in flex flex-col h-full min-h-0">
+      <div className={`shrink-0 border-b border-[var(--border)] ${formAberto ? 'p-6 pb-4' : 'px-6 py-3'}`}>
+        <div className="flex items-center justify-between gap-3 mb-2">
+          <h2 className="text-xl font-semibold text-[var(--text-primary)]">Baixa de XML por lista de chaves</h2>
+          {!formAberto && (
+            <button
+              type="button"
+              onClick={() => setFormAberto(true)}
+              className="px-4 py-2 rounded text-sm font-semibold no-drag bg-[var(--bg-raised)] border border-[var(--border)] text-[var(--text-primary)]"
+            >
+              Editar lista
+            </button>
+          )}
+        </div>
+        {!formAberto && (
+          <p className="text-xs text-[var(--text-secondary)]">
+            Modo <span className="font-mono text-[var(--text-primary)]">{modo}</span>
+            {pasta ? (
+              <>
+                {' '}
+                · pasta <span className="font-mono break-all">{pasta}</span>
+              </>
+            ) : null}
+            . NFC-e (modelo 65) não entra nesta fila.
+          </p>
+        )}
+        {formAberto && (
+          <>
         <p className="text-sm text-[var(--text-secondary)] mb-3">
           Para cada empresa, consulta a NF-e (modelo 55) pela chave no NFeDistribuicaoDFe (
           <span className="font-mono">consChNFe</span>) e grava o XML em{' '}
@@ -233,9 +260,11 @@ export function BaixaChavesPanel({
             {ocupado ? 'Consultando…' : 'Baixar lista'}
           </button>
         </div>
+          </>
+        )}
       </div>
 
-      <div className="flex-1 overflow-auto p-6 space-y-3">
+      <div className="flex-1 min-h-0 overflow-auto p-6 space-y-3">
         {resultado && !resultado.ok && resultado.mensagem && (
           <div role="alert" className="rounded border border-[var(--border)] bg-[var(--bg-raised)] p-3 text-sm">
             {resultado.mensagem}

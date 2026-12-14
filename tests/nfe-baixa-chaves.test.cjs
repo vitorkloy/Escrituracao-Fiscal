@@ -313,6 +313,29 @@ test('simulação baixa, marca 137 e deixa a NFC-e como não suportada', async (
   assert.equal(xml.includes(SENHA), false)
 })
 
+test('espera de 1 h aparece em horário de Brasília e o cStat 137 não repete o motivo', async () => {
+  const pasta = tmpDir()
+  const ate = Date.parse('2026-12-14T16:11:58.599Z')
+  const itens = await fila.processarFilaBaixaChaves({
+    pastaRaiz: pasta,
+    cUFAutor: '35',
+    agora: () => ate - fila.ESPERA_USO_INDEVIDO_MS,
+    sleep: async () => {},
+    empresas: [{ cnpj: CNPJ_A, chaves: [CHAVE_137, CHAVE_55] }],
+    consultar: async () => ({
+      cStat: '137',
+      xMotivo: 'Nenhum documento localizado (simulação, sem SEFAZ)',
+    }),
+  })
+  assert.equal(itens[0].status, 'nao_encontrado')
+  assert.equal((itens[0].mensagem.match(/Nenhum documento localizado/g) || []).length, 1)
+  assert.match(itens[0].mensagem, /cStat 137/)
+  assert.match(itens[0].mensagem, /simulação, sem SEFAZ/)
+  assert.equal(itens[1].status, 'adiado')
+  assert.match(itens[1].mensagem, /14\/12\/2026 13:11/)
+  assert.equal(/T\d{2}:\d{2}/.test(itens[1].mensagem), false)
+})
+
 test('o exemplo versionado usa CNPJ fictício e as mesmas chaves', () => {
   const texto = fs.readFileSync(path.join(__dirname, '..', 'exemplos', 'baixa-chaves', 'lista.txt'), 'utf8')
   assert.match(texto, new RegExp(CNPJ_A))
