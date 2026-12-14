@@ -1,0 +1,255 @@
+/**
+ * Validação IBS/CBS contra a calculadora oficial (serviço HTTP), com fetch simulado.
+ * XMLs sintéticos em tests/fixtures/ibs-cbs/ — CNPJ fictício, sem certificado.
+ */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+
+const dist = path.join(__dirname, '..', 'dist-electron')
+const analise = require(path.join(dist, 'ibs-cbs-rtc-analise.js'))
+const comparar = require(path.join(dist, 'ibs-cbs-rtc-comparar.js'))
+const lote = require(path.join(dist, 'ibs-cbs-rtc-lote.js'))
+
+const FIX = path.join(__dirname, 'fixtures', 'ibs-cbs')
+const ler = (nome) => fs.readFileSync(path.join(FIX, nome), 'utf8')
+const URL = 'http://127.0.0.1:8080/api/calculadora'
+
+function envUrl() {
+  return { EFIS_CALCULADORA_RTC_URL: URL }
+}
+
+function objeto(n, campos) {
+  return {
+    nObj: n,
+    estadoItem: 'CALCULADO',
+    tribCalc: {
+      IBSCBS: {
+        CST: campos.cst || '000',
+        cClassTrib: campos.cClassTrib || '000001',
+        gIBSCBS: {
+          vBC: String(campos.vBc),
+          gIBSUF: { pIBSUF: String(campos.pUf), vIBSUF: String(campos.vUf) },
+          gIBSMun: { pIBSMun: String(campos.pMun), vIBSMun: String(campos.vMun) },
+          vIBS: String(campos.vIbs),
+          gCBS: { pCBS: String(campos.pCbs), vCBS: String(campos.vCbs) },
+        },
+      },
+    },
+  }
+}
+
+function resposta(objetos, totais) {
+  return {
+    objetos,
+    total: {
+      tribCalc: {
+        IBSCBSTot: {
+          vBCIBSCBS: String(totais.vBc),
+          gIBS: {
+            gIBSUF: { vIBSUF: String(totais.vUf) },
+            gIBSMun: { vIBSMun: String(totais.vMun) },
+            vIBS: String(totais.vIbs),
+          },
+          gCBS: { vCBS: String(totais.vCbs) },
+        },
+      },
+    },
+  }
+}
+
+function espelhoNotaOk() {
+  return resposta(
+    [objeto(1, { vBc: 100, pUf: 0.1, vUf: 0.1, pMun: 0, vMun: 0, vIbs: 0.1, pCbs: 0.9, vCbs: 0.9 })],
+    { vBc: 100, vUf: 0.1, vMun: 0, vIbs: 0.1, vCbs: 0.9 }
+  )
+}
+
+function fetchRoteado(rotas) {
+  return async (url, init) => {
+    const alvo = String(url)
+    const metodo = (init && init.method) || 'GET'
+    const chave = `${metodo} ${alvo}`
+    const hit = rotas[chave] || rotas[alvo]
+    if (!hit) {
+      return { ok: false, status: 404, text: async () => `sem rota ${chave}` }
+    }
+    if (hit instanceof Error) throw hit
+    const status = hit.status ?? 200
+    const body = typeof hit.body === 'string' ? hit.body : JSON.stringify(hit.body ?? {})
+    return { ok: status >= 200 && status < 300, status, text: async () => body }
+  }
+}
+
+test('análise do XML 55: CST, cClassTrib, base, alíquotas, valores e IBSCBSTot', () => {
+  const nota = analise.analisarXmlIbsCbs(ler('nfe-55-ok.xml'))
+  assert.equal(nota.modelo, '55')
+  assert.equal(nota.ano, 2026)
+  assert.equal(nota.uf, 'SP')
+  assert.equal(nota.municipioOrigem, 'capital-uf')
+  assert.equal(nota.municipio, 3550308)
+  assert.equal(nota.itens.length, 1)
+  const item = nota.itens[0]
+  assert.equal(item.cst, '000')
+  assert.equal(item.cClassTrib, '000001')
+  assert.equal(item.vBc, 100)
+  assert.equal(item.pIbsUf, 0.1)
+  assert.equal(item.pIbsMun, 0)
+  assert.equal(item.pCbs, 0.9)
+  assert.equal(item.vIbsUf, 0.1)
+  assert.equal(item.vIbs, 0.1)
+  assert.equal(item.vCbs, 0.9)
+  assert.equal(item.ncm, '21050010')
+  assert.equal(nota.totais.vBc, 100)
+  assert.equal(nota.totais.vCbs, 0.9)
+  assert.equal(nota.totais.vIbsUf, 0.1)
+})
+
+test('análise da NFC-e 65 com dois itens e total de CBS', () => {
+  const nota = analise.analisarXmlIbsCbs(ler('nfce-65-totais-divergentes.xml'))
+  assert.equal(nota.modelo, '65')
+  assert.equal(nota.itens.length, 2)
+  assert.equal(nota.itens[0].vCbs, 0.13)
+  assert.equal(nota.itens[1].vCbs, 0.13)
+  assert.equal(nota.itens[0].vBc, 14)
+  assert.equal(nota.totais.vCbs, 0.25)
+  assert.equal(nota.totais.vBc, 28)
+})
+
+test('pedido à calculadora em 2026 não envia alíquota nominal; em 2027 envia', () => {
+  const nota = analise.analisarXmlIbsCbs(ler('nfe-55-ok.xml'))
+  const op2026 = analise.montarOperacaoRtc(nota)
+  assert.equal(op2026.tpDoc, 55)
+  assert.equal(op2026.itens[0].cClassTrib, '000001')
+  assert.equal(op2026.itens[0].baseCalculo, 100)
+  assert.equal('aliquotasNominais' in op2026.itens[0], false)
+  const op2027 = analise.montarOperacaoRtc({ ...nota, ano: 2027 })
+  assert.equal(op2027.itens[0].aliquotasNominais.cbs, 0.9)
+  assert.equal(op2027.itens[0].aliquotasNominais.ibsEstadual, 0.1)
+})
+
+test('XML alinhado ao cálculo oficial não gera divergência', () => {
+  const nota = analise.analisarXmlIbsCbs(ler('nfe-55-ok.xml'))
+  const cmp = comparar.compararNotaComOficial(nota, espelhoNotaOk(), new Map([[1, { baseRG: 100, avisos: [] }]]))
+  assert.deepEqual(cmp.itens[0].divergencias, [])
+  assert.deepEqual(cmp.totais, [])
+})
+
+test('alíquota e valor de CBS divergentes do cálculo oficial', () => {
+  const nota = analise.analisarXmlIbsCbs(ler('nfce-65-valor-errado.xml'))
+  const oficial = resposta(
+    [objeto(1, { vBc: 100, pUf: 0.1, vUf: 0.1, pMun: 0, vMun: 0, vIbs: 0.1, pCbs: 0.9, vCbs: 0.9 })],
+    { vBc: 100, vUf: 0.1, vMun: 0, vIbs: 0.1, vCbs: 0.9 }
+  )
+  const cmp = comparar.compararNotaComOficial(nota, oficial, new Map([[1, { baseRG: 100, avisos: [] }]]))
+  const codigos = cmp.itens[0].divergencias.map((d) => d.codigo)
+  assert.ok(codigos.includes('aliquota'))
+  assert.ok(codigos.includes('valor'))
+  const cbs = cmp.itens[0].divergencias.find((d) => d.campo === 'vCBS')
+  assert.equal(cbs.xml, '9')
+  assert.equal(cbs.oficial, '0.9')
+  assert.ok(cmp.totais.some((d) => d.campo === 'vCBS'))
+})
+
+test('IBSCBSTot diverge do total oficial mesmo com itens iguais', () => {
+  const nota = analise.analisarXmlIbsCbs(ler('nfce-65-totais-divergentes.xml'))
+  const item = { vBc: 14, pUf: 0.1, vUf: 0.01, pMun: 0, vMun: 0, vIbs: 0.01, pCbs: 0.9, vCbs: 0.13 }
+  const oficial = resposta(
+    [objeto(1, item), objeto(2, item)],
+    { vBc: 28, vUf: 0.02, vMun: 0, vIbs: 0.02, vCbs: 0.26 }
+  )
+  const cmp = comparar.compararNotaComOficial(
+    nota,
+    oficial,
+    new Map([
+      [1, { baseRG: 14, avisos: [] }],
+      [2, { baseRG: 14, avisos: [] }],
+    ])
+  )
+  assert.deepEqual(
+    cmp.itens[0].divergencias.filter((d) => d.codigo !== 'base'),
+    []
+  )
+  const tot = cmp.totais.find((d) => d.campo === 'vCBS')
+  assert.ok(tot)
+  assert.equal(tot.xml, '0.25')
+  assert.equal(tot.oficial, '0.26')
+})
+
+test('CST incompatível com cClassTrib e base oficial diferente', () => {
+  const nota = analise.analisarXmlIbsCbs(ler('nfe-55-cst-invalido.xml'))
+  const oficial = resposta(
+    [
+      objeto(1, {
+        cst: '200',
+        cClassTrib: '000001',
+        vBc: 100,
+        pUf: 0.1,
+        vUf: 0.1,
+        pMun: 0,
+        vMun: 0,
+        vIbs: 0.1,
+        pCbs: 0.9,
+        vCbs: 0.9,
+      }),
+    ],
+    { vBc: 100, vUf: 0.1, vMun: 0, vIbs: 0.1, vCbs: 0.9 }
+  )
+  const cmp = comparar.compararNotaComOficial(nota, oficial, new Map([[1, { baseRG: 90, avisos: [] }]]))
+  assert.ok(cmp.itens[0].divergencias.some((d) => d.codigo === 'cst' && d.campo === 'CST'))
+  assert.ok(cmp.itens[0].divergencias.some((d) => d.codigo === 'cclasstrib'))
+  assert.ok(cmp.itens[0].divergencias.some((d) => d.codigo === 'base' && d.campo === 'vBC'))
+})
+
+test('item recusado pela calculadora vira divergência de entrada', () => {
+  const nota = analise.analisarXmlIbsCbs(ler('nfe-55-ok.xml'))
+  const oficial = {
+    objetos: [
+      {
+        nObj: 1,
+        estadoItem: 'INCONSISTENCIA_ENTRADA',
+        erros: [{ code: 'REG-011', title: 'NCM não vinculada', detail: 'exemplo sintético' }],
+      },
+    ],
+    total: { tribCalc: { IBSCBSTot: {} } },
+  }
+  const cmp = comparar.compararNotaComOficial(nota, oficial, new Map())
+  assert.ok(cmp.itens[0].divergencias.some((d) => d.codigo === 'entrada' && d.oficial === 'INCONSISTENCIA_ENTRADA'))
+})
+
+test('lote com e sem divergência chama a calculadora e grava o xlsx', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'efis-rtc-'))
+  fs.copyFileSync(path.join(FIX, 'nfe-55-ok.xml'), path.join(dir, 'ok.xml'))
+  fs.copyFileSync(path.join(FIX, 'nfce-65-valor-errado.xml'), path.join(dir, 'ruim.xml'))
+  const fetchImpl = fetchRoteado({
+    [`GET ${URL}`]: { status: 404, body: '' },
+    [`POST ${URL}/base-calculo/base-calculo-unificada`]: { body: { baseRG: 100, avisos: [] } },
+    [`POST ${URL}/observabilidade/regime-geral`]: { body: espelhoNotaOk() },
+  })
+  const r = await lote.validarPastaIbsCbsOficial(dir, { fetchImpl, env: envUrl() })
+  assert.equal(r.disponivel, true)
+  assert.equal(r.comparado, true)
+  assert.equal(r.resumo.notas, 2)
+  const ok = r.notas.find((n) => n.arquivo === 'ok.xml')
+  const ruim = r.notas.find((n) => n.arquivo === 'ruim.xml')
+  assert.equal(ok.itens[0].divergencias.length, 0)
+  assert.ok(ruim.itens[0].divergencias.some((d) => d.codigo === 'valor'))
+  assert.ok(r.arquivoXlsx && fs.existsSync(r.arquivoXlsx))
+})
+
+test('calculadora fora do ar degrada com mensagem clara e não finge conferência', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'efis-rtc-off-'))
+  fs.copyFileSync(path.join(FIX, 'nfe-55-ok.xml'), path.join(dir, 'ok.xml'))
+  const fetchImpl = async () => {
+    throw new Error('connect ECONNREFUSED 127.0.0.1:8080')
+  }
+  const r = await lote.validarPastaIbsCbsOficial(dir, { fetchImpl, env: envUrl() })
+  assert.equal(r.disponivel, false)
+  assert.equal(r.comparado, false)
+  assert.equal(r.notas.length, 0)
+  assert.match(r.mensagem, /não respondeu/)
+  assert.match(r.mensagem, /8080/)
+  assert.equal(fs.existsSync(path.join(dir, 'validacao_ibs_cbs_oficial.xlsx')), false)
+})

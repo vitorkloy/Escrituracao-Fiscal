@@ -78,6 +78,11 @@ import {
   gerarValidacaoIbsCbsNaPasta,
   listarXmlsValidacaoIbsCbs,
 } from './relatorio-validacao-ibs-cbs'
+import { carregarEnvLocal } from './carregar-env'
+import { verificarCalculadoraRtc } from './ibs-cbs-rtc-cliente'
+import { validarPastaIbsCbsOficial } from './ibs-cbs-rtc-lote'
+
+carregarEnvLocal()
 
 const execAsync = promisify(exec)
 const execFileAsync = promisify(execFile)
@@ -228,7 +233,7 @@ function createWindow(): void {
     mainWindow.loadURL('http://localhost:3000').catch((err) => {
       console.error('[Electron] Falha ao carregar localhost:3000:', err)
     })
-    mainWindow.webContents.openDevTools()
+    if (process.env.EFIS_DEVTOOLS !== '0') mainWindow.webContents.openDevTools()
   } else {
     const indexPath = path.join(__dirname, '../out/index.html')
     mainWindow.loadFile(indexPath).catch((err) => {
@@ -2570,4 +2575,12 @@ ipcMain.handle('relatorio:listar-xmls-ibs-cbs', async (_e, pastaSaida: string) =
 
 ipcMain.handle('relatorio:validar-ibs-cbs', async (_e, pastaSaida: string) => {
   return gerarValidacaoIbsCbsNaPasta(pastaSaida)
+})
+
+ipcMain.handle('relatorio:status-calculadora-rtc', async () => {
+  return verificarCalculadoraRtc()
+})
+
+ipcMain.handle('relatorio:validar-ibs-cbs-oficial', async (_e, pastaSaida: string) => {
+  return validarPastaIbsCbsOficial(pastaSaida)
 })

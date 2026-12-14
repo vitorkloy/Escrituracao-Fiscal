@@ -272,6 +272,12 @@ const MANUAL_SECOES_MODULOS: ManualSectionData[] = [
         2026, arredondamento HALF_EVEN). Não exige Java. Gera{' '}
         <span className="font-mono">validacao_ibs_cbs.xlsx</span> com divergências destacadas.
       </>,
+      <>
+        <strong>IBS/CBS oficial:</strong> na aba de mesmo nome, o lote de XMLs 55 e 65 é comparado à
+        calculadora da Receita em execução (variável <span className="font-mono">EFIS_CALCULADORA_RTC_URL</span>
+        ). Se o serviço não responder, a tela avisa e não apresenta um cálculo substituto. O relatório sai na
+        pasta como <span className="font-mono">validacao_ibs_cbs_oficial.xlsx</span>.
+      </>,
     ],
   },
   {

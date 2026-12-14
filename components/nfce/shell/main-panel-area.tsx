@@ -10,6 +10,7 @@ import { ImportarXmlsSaidaPanel } from '@/components/nfce/panels/importar-xmls-s
 import { CteConsultaPanel } from '@/components/nfce/panels/cte-consulta-panel'
 import { CteDistribuicaoDfePanel } from '@/components/nfce/panels/cte-distribuicao-dfe-panel'
 import { RelatorioPanel } from '@/components/nfce/panels/relatorio-panel'
+import { ValidacaoIbsCbsOficialPanel } from '@/components/nfce/panels/validacao-ibs-cbs-oficial-panel'
 import { XmlRetencaoPanel } from '@/components/nfce/panels/xml-retencao-panel'
 import { SatImportarPanel } from '@/components/nfce/panels/sat-importar-panel'
 import { SatArquivosPanel } from '@/components/nfce/panels/sat-arquivos-panel'
@@ -74,6 +75,11 @@ export function MainPanelArea({
         {activeTab === 'relatorio' && (
           <div className="h-full flex flex-col overflow-hidden">
             <RelatorioPanel showToast={showToast} />
+          </div>
+        )}
+        {activeTab === 'ibs-cbs-oficial' && appModule === 'relatorio' && (
+          <div className="h-full flex flex-col overflow-hidden">
+            <ValidacaoIbsCbsOficialPanel showToast={showToast} />
           </div>
         )}
         {activeTab === 'xml-retencao' && (

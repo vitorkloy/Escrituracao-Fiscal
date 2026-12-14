@@ -310,6 +310,7 @@ export function RelatorioPanel({ showToast }: RelatorioPanelProps) {
           Gere os relatórios a partir dos XMLs (selecione a pasta abaixo) ou de um arquivo EFD ICMS/IPI (seção no fim da página). Com XMLs, o comparativo NFC-e usa a pasta plana; o relatório Notas
           percorre subpastas (ex.: DistDFe ou SAT <span className="font-mono">CNPJ/ano/mês</span>). A{' '}
           <strong>Validação Notas IBS|CBS</strong> confere modelos 55 e 65 com a calculadora RFB 1.7.2 embarcada.
+          A conferência com a calculadora oficial (serviço separado) está na aba <strong>IBS/CBS oficial</strong>.
         </p>
 
         <div className="flex gap-3">

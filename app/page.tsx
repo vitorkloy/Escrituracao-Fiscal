@@ -33,7 +33,6 @@ export default function Home() {
 
   const escolherModulo = useCallback(
     async (modulo: AppModule) => {
-      if (!isElectron) return
       const ok = await persistModuleSelection(modulo)
       if (!ok) {
         showToast('erro', 'Não foi possível salvar o módulo selecionado.')
@@ -41,7 +40,7 @@ export default function Home() {
       }
       setActiveTab(modulo === 'relatorio' ? 'relatorio' : modulo === 'xml-retencao' ? 'xml-retencao' : 'config')
     },
-    [isElectron, persistModuleSelection, showToast],
+    [persistModuleSelection, showToast],
   )
 
   const trocarModulo = useCallback(() => {

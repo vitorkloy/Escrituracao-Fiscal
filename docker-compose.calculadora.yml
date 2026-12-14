@@ -1,0 +1,9 @@
+# Sobe só a calculadora oficial da Receita. O eFis fala com ela por EFIS_CALCULADORA_RTC_URL.
+services:
+  calculadora-rtc:
+    build:
+      context: ./docker/calculadora-rtc
+    image: efis-calculadora-rtc:local
+    ports:
+      - "8080:8080"
+    restart: unless-stopped

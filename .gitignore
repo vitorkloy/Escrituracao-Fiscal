@@ -6,6 +6,7 @@ out/
 *.log
 .DS_Store
 .env*.local
+.env
 wsdl-listagem.xml
 
 # Build Electron (instalador > limite GitHub; gere com npm run build)

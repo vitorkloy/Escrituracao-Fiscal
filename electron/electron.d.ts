@@ -571,6 +571,31 @@ declare global {
           amostra?: Array<{ chave: string; item: string; divergencias: string }>
           xMotivo?: string
         }>
+        statusCalculadoraRtc(): Promise<{ disponivel: boolean; url: string; mensagem: string }>
+        validarIbsCbsOficial(pastaSaida: string): Promise<{
+          disponivel: boolean
+          comparado: boolean
+          url: string
+          mensagem?: string
+          arquivoXlsx?: string
+          notas: Array<{
+            arquivo: string
+            comparado: boolean
+            chave: string
+            modelo: string
+            itens: Array<{
+              numero: number
+              cstXml: string
+              cClassTribXml: string
+              divergencias: Array<{ codigo: string; campo: string; xml: string; oficial: string; detalhe: string }>
+              avisos: string[]
+            }>
+            totais: Array<{ codigo: string; campo: string; xml: string; oficial: string; detalhe: string }>
+            erros: string[]
+            avisos: string[]
+          }>
+          resumo: { notas: number; itens: number; divergencias: number; notasComDivergencia: number }
+        }>
       }
       xmlRetencao: {
         selecionarXmls(): Promise<string[]>

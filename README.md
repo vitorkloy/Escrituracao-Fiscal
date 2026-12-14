@@ -16,6 +16,7 @@
 - 📊 **Barra de progresso** durante busca e download — overlay global; na listagem de chaves é possível **cancelar** a busca pelo próprio overlay
 - 📑 **Relatório XLSX** (NFC-e): arquivos nomeados com **razão social + CNPJ** (`… - comparativo_aprovado.xlsx` / `… - comparativo_cancelamento.xlsx`); valores monetários gravados como número no Excel (formatação local ao abrir)
 - 🏭 Operação em **Produção** (NFC-e e NF-e)
+- 🧮 **Validação IBS/CBS oficial** (modelos 55 e 65): compara o XML com a calculadora da Receita em um serviço separado (`EFIS_CALCULADORA_RTC_URL`). Se o serviço não responder, a tela avisa e não substitui o cálculo. A conferência embarcada 1.7.2 continua na aba Relatório.
 - 🔄 **Início direto** no app: sessão começa no módulo **NFC-e**; troca para **NF-e** pela **sidebar** (sem tela inicial de escolha de módulo)
 
 ---
@@ -119,6 +120,79 @@ npm run build
 ```
 
 **Requisitos:** Node 20+, Windows x64 para o instalador NSIS. Ícones: veja `public/README.md`.
+
+---
+
+## 🧮 Validação IBS/CBS com a calculadora oficial (Linux)
+
+A aba **Relatório → IBS/CBS oficial** lê uma pasta de XMLs de NF-e (55) e NFC-e (65) e compara CST, cClassTrib, base, alíquotas, valores e os totais `IBSCBSTot` com a [calculadora oficial da Receita](https://github.com/ReceitaFederal/calculadora-rtc-regime-regular), rodando à parte. Os XMLs de exemplo usam CNPJ fictício.
+
+Os comandos do eFis rodam na raiz do repositório. Deixe a calculadora no terminal em que ela subiu e use outro terminal para o app.
+
+### 1. Instalar o eFis
+
+```bash
+npm install
+cp .env.example .env
+```
+
+O `.env` já aponta para `http://127.0.0.1:8080/api/calculadora`. O arquivo não entra no git.
+
+### 2. Subir a calculadora
+
+É preciso Docker e acesso à internet na primeira vez (a imagem clona o repositório da Receita, gera o SQLite e compila com Java 25).
+
+```bash
+docker compose -f docker-compose.calculadora.yml up --build -d
+```
+
+Confira:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/api/calculadora
+```
+
+Qualquer código HTTP (inclusive 404) indica que o processo subiu. Se a conexão for recusada, a validação no eFis mostra que a calculadora não respondeu e não gera relatório de divergência.
+
+Sem Docker, com Java 25 na máquina:
+
+```bash
+git clone --depth 1 https://github.com/ReceitaFederal/calculadora-rtc-regime-regular.git /tmp/calculadora-rtc
+cd /tmp/calculadora-rtc
+mkdir -p ./calculadora/db
+./mvnw flyway:migrate -Dflyway.configFiles=./flyway/flyway-pro.conf --batch-mode --errors
+./mvnw spring-boot:run -Dspring-boot.run.profiles=offline
+```
+
+A API fica em `http://127.0.0.1:8080/api/calculadora`. Documentação interativa: `http://127.0.0.1:8080/api/swagger-ui.html`.
+
+### 3. Rodar o eFis
+
+Em outro terminal, na raiz do repositório:
+
+```bash
+npm run dev
+```
+
+O Next.js sobe em **http://localhost:3000** e a janela do Electron abre em seguida. Use a janela do Electron: **Trocar módulo → Relatório → IBS/CBS oficial**.
+
+### 4. XMLs de exemplo
+
+| Arquivo | O que exercita |
+|---------|----------------|
+| `exemplos/ibs-cbs/nfe-55-sem-divergencia.xml` | NF-e 55 com CST `000`, cClassTrib `000001`, base 100,00, IBS UF 0,10 e CBS 0,90 |
+| `exemplos/ibs-cbs/nfce-65-sem-divergencia.xml` | NFC-e 65 com os mesmos parâmetros e CBS 0,22 (arredondamento HALF_EVEN) |
+| `exemplos/ibs-cbs/nfce-65-com-divergencia-valor.xml` | CBS lançada a 9% / 9,00 em vez do cálculo oficial |
+| `exemplos/ibs-cbs/nfce-65-com-divergencia-totais.xml` | Itens somam CBS 0,26 e o `IBSCBSTot` traz 0,25 |
+| `exemplos/ibs-cbs/nfe-55-com-divergencia-cst.xml` | CST `000` com cClassTrib `200047` |
+
+Na aba, informe o caminho absoluto dessa pasta (ou use **Selecionar**) e clique em **Validar lote**. O relatório aparece na tela e em `validacao_ibs_cbs_oficial.xlsx` dentro da pasta.
+
+Os testes automatizados simulam a calculadora e não dependem do Java:
+
+```bash
+npm test
+```
 
 ---
 
