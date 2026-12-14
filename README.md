@@ -194,6 +194,47 @@ Os testes automatizados simulam a calculadora e não dependem do Java:
 npm test
 ```
 
+## Baixa de XML por lista de chaves (Linux)
+
+A aba **Baixar por chaves** (módulo NF-e) e a aba **Baixa por chaves** (módulo NFC-e) consultam a NF-e modelo 55 no **NFeDistribuicaoDFe** (`consChNFe`) e gravam `{pasta}/{CNPJ}/{ano}/{mês}/{chave}_procNFe.xml`.
+
+NFC-e (modelo 65) **não é baixada nesta fila**. Só São Paulo tem caminho (SAE-NFC-e), e só com o e-CNPJ do titular, nos últimos 100 dias — isso continua em Listagem e Download XML do módulo NFC-e. Nos outros estados o XML vem do sistema emissor. Uma chave 65 na lista fica como não suportada e não vai para a SEFAZ.
+
+O modo padrão é **simulação**: não usa certificado e não chama a SEFAZ. Chave terminada em `137` ou `656` simula esses retornos. Depois de 137 ou 656, o CNPJ espera 1 hora (NT 2014.002) e as chaves seguintes desse CNPJ são adiadas. Outro CNPJ segue na fila. O intervalo mínimo entre consultas do mesmo CNPJ é `EFIS_NFE_INTERVALO_MS` (padrão 2000).
+
+A senha do A1 fica só no ambiente ou no `.env`. Ela não entra no código, na tela nem no arquivo `{CNPJ}/.baixa-chaves-state.json`.
+
+### Rodar no Linux, sem certificado
+
+Na raiz do repositório:
+
+```bash
+node -v
+npm ci
+cp .env.example .env
+npm test
+npm run dev
+```
+
+O app abre em `http://localhost:3000` (Next.js) e na janela do Electron. No Electron: módulo **NF-e** → aba **Baixar por chaves**. A pasta pode ser, por exemplo, `/tmp/efis-xmls`. A lista de exemplo está em `exemplos/baixa-chaves/lista.txt` (CNPJ fictício `11222333000181`). O botão **Colar exemplo** usa as mesmas chaves. Com `EFIS_SEFAZ_MODO=simulacao` no `.env`:
+
+- a chave `…00000011` grava um XML de simulação (`SIMULACAO EFIS`);
+- a chave `…00000137` responde cStat 137 e bloqueia o CNPJ por 1 hora;
+- a chave `…00000022` é adiada e a SEFAZ não é consultada;
+- a chave `…00000028` é NFC-e e aparece como não suportada.
+
+### Homologação ou produção
+
+Troque no `.env` (não commite esse arquivo):
+
+```bash
+EFIS_SEFAZ_MODO=homologacao
+EFIS_A1_PFX_PATH=/caminho/do/certificado-de-teste.pfx
+EFIS_A1_SENHA=senha-do-pfx
+```
+
+`homologacao` usa `https://hom1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx` e `tpAmb=2`. `producao` usa `https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx` e `tpAmb=1`. Sem o caminho e a senha, a tela recusa a consulta e não chama a SEFAZ. Não use certificado de cliente neste repositório.
+
 ---
 
 ## 🔐 Certificado Digital

@@ -172,6 +172,12 @@ export function DownloadXmlPanel({
 
         <div className="mb-4 rounded border border-[var(--border)] bg-[var(--bg-raised)] px-3 py-2 text-[11px] text-[var(--text-secondary)] space-y-1.5">
           <p>
+            <strong className="text-[var(--text-primary)]">NFC-e:</strong> só São Paulo tem caminho (SAE-NFC-e), e só
+            com o e-CNPJ do titular, nos últimos 100 dias. Esta aba é esse caminho. A baixa por lista de chaves (aba{' '}
+            <strong className="text-[var(--text-primary)]">Baixa por chaves</strong>) não baixa NFC-e — nos outros
+            estados o XML vem do sistema emissor.
+          </p>
+          <p>
             <strong className="text-[var(--text-primary)]">SAE-SP:</strong> o download grava o cupom completo (
             <code className="text-[10px]">*_nfce.xml</code> / <code className="text-[10px]">nfeProc</code>) e, se houver,
             eventos em <code className="text-[10px]">*_evento.xml</code> — notas de saída emitidas pelo CNPJ do

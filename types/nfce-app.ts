@@ -13,6 +13,7 @@ export type AppTab =
   | 'nfe-dist-dfe'
   | 'nfe-recepcao-evento'
   | 'nfe-importar-saida'
+  | 'nfe-baixa-chaves'
   | 'cte-consulta'
   | 'cte-dist-dfe'
   | 'cte-importar-saida'

@@ -115,6 +115,9 @@ contextBridge.exposeInMainWorld('electron', {
     portalBaixar: (opts: { pastaRaiz: string; cnpj14: string; chaves?: string[] }) =>
       ipcRenderer.invoke('nfe:portal-baixar', opts),
     portalCancelar: () => ipcRenderer.invoke('nfe:portal-cancelar'),
+    baixaChavesStatus: () => ipcRenderer.invoke('nfe:baixa-chaves-status'),
+    baixaChaves: (opts: { pastaRaiz: string; texto: string; cUFAutor: string }) =>
+      ipcRenderer.invoke('nfe:baixa-chaves', opts),
     onPortalProgress: (cb: (p: {
       tipo: 'inicio' | 'chave' | 'status' | 'concluido' | 'erro'
       chave?: string

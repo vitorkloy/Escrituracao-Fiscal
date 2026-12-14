@@ -7,6 +7,7 @@ import {
   folderOpenOutline,
   funnelOutline,
   hardwareChipOutline,
+  keyOutline,
   listOutline,
   sendOutline,
   settingsOutline,
@@ -17,12 +18,14 @@ export const NFCE_NAV_TABS: NavTabConfig[] = [
   { id: 'config', label: 'Certificado', icon: settingsOutline },
   { id: 'listagem', label: 'Listagem', icon: listOutline },
   { id: 'download', label: 'Download XML', icon: downloadOutline },
+  { id: 'nfe-baixa-chaves', label: 'Baixa por chaves', icon: keyOutline },
   { id: 'relatorio', label: 'Relatório', icon: documentTextOutline },
 ]
 
 export const NFE_NAV_TABS: NavTabConfig[] = [
   { id: 'config', label: 'Certificado', icon: settingsOutline },
   { id: 'nfe-dist-dfe', label: 'Baixar documentos', icon: cloudDownloadOutline },
+  { id: 'nfe-baixa-chaves', label: 'Baixar por chaves', icon: keyOutline },
   { id: 'nfe-importar-saida', label: 'Importar saída', icon: folderOpenOutline },
   { id: 'nfe-recepcao-evento', label: 'Recepção evento', icon: sendOutline },
 ]

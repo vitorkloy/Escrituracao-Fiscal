@@ -1,6 +1,7 @@
 'use client'
 
 import { ConfigPanel } from '@/components/nfce/panels/config-panel'
+import { BaixaChavesPanel } from '@/components/nfce/panels/baixa-chaves-panel'
 import { DownloadXmlPanel } from '@/components/nfce/panels/download-xml-panel'
 import { KeyListPanel } from '@/components/nfce/panels/key-list-panel'
 import { ManualPanel } from '@/components/nfce/panels/manual-panel'
@@ -60,6 +61,11 @@ export function MainPanelArea({
               showToast={showToast}
               onLoadingStateChange={onLoadingStateChange}
             />
+          </div>
+        )}
+        {activeTab === 'nfe-baixa-chaves' && (appModule === 'nfe' || appModule === 'nfce') && (
+          <div className="h-full flex flex-col overflow-hidden">
+            <BaixaChavesPanel showToast={showToast} />
           </div>
         )}
         {activeTab === 'download' && appModule === 'nfce' && (
