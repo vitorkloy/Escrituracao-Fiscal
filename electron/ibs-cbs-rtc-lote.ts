@@ -147,17 +147,24 @@ function itensForaDaCalculadora(nota: NotaIbsCbsXml): string[] {
     )
 }
 
+function itemRecusado(estado: string | undefined): boolean {
+  return estado === 'INCONSISTENCIA_ENTRADA' || estado === 'FALHA_TECNICA' || estado === 'NAO_IMPLEMENTADO'
+}
+
 function coberturaDaResposta(operacao: OperacaoRtc, resposta: RespostaObservabilidade): string[] {
   const erros: string[] = []
   if (!Array.isArray(resposta.objetos)) {
     return ['A calculadora oficial não devolveu a lista de itens. A conferência não foi concluída.']
   }
-  for (const item of operacao.itens) {
+  const objetos = operacao.itens.map((item) => {
     const numero = Number(item.numero)
-    const achou = resposta.objetos.some((o) => Number(o.nObj) === numero)
-    if (!achou) erros.push(`Item ${numero}: a calculadora não devolveu o objeto deste item.`)
+    return { numero, objeto: resposta.objetos?.find((o) => Number(o.nObj) === numero) }
+  })
+  for (const { numero, objeto } of objetos) {
+    if (!objeto) erros.push(`Item ${numero}: a calculadora não devolveu o objeto deste item.`)
   }
-  if (!resposta.total?.tribCalc?.IBSCBSTot) {
+  const todosRecusados = objetos.length > 0 && objetos.every(({ objeto }) => itemRecusado(objeto?.estadoItem))
+  if (!resposta.total?.tribCalc?.IBSCBSTot && !todosRecusados) {
     erros.push('A calculadora oficial não devolveu os totais IBSCBSTot.')
   }
   return erros
@@ -228,10 +235,11 @@ export async function validarXmlIbsCbsOficial(
   const errosCobertura = coberturaDaResposta(operacao, resposta)
   const comparado = compararNotaComOficial(nota, resposta, bases)
   const erros = [...fora, ...errosBase, ...errosCobertura]
+  const recusouItem = comparado.itens.some((item) => item.divergencias.some((d) => d.codigo === 'entrada'))
   return {
     arquivo,
     disponivel: true,
-    comparado: erros.length === 0,
+    comparado: erros.length === 0 && !recusouItem,
     chave: nota.chave,
     modelo: nota.modelo,
     itens: nota.itens.map((item, i) => ({

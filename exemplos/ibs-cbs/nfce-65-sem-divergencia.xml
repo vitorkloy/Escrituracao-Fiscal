@@ -10,7 +10,7 @@
       </ide>
       <emit>
         <CNPJ>11222333000181</CNPJ><xNome>EMPRESA TESTE LTDA</xNome>
-        <enderEmit><UF>SP</UF></enderEmit><CRT>3</CRT>
+        <enderEmit><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF></enderEmit><CRT>3</CRT>
       </emit>
       <det nItem="1">
         <prod>

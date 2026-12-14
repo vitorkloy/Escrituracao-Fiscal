@@ -366,3 +366,47 @@ test('queda no meio do corpo da resposta é indisponibilidade da calculadora', a
   assert.match(r.mensagem, /não respondeu/)
   assert.match(r.mensagem, /socket hang up/)
 })
+
+test('item recusado não ganha erro separado de totais ausentes', async () => {
+  const xml = fs.readFileSync(
+    path.join(__dirname, '..', 'exemplos', 'ibs-cbs', 'nfe-55-com-divergencia-cst.xml'),
+    'utf8'
+  )
+  const fetchImpl = fetchRoteado({
+    [`GET ${URL}`]: { status: 404, body: '' },
+    [`POST ${URL}/base-calculo/base-calculo-unificada`]: { body: { baseRG: 100, avisos: [] } },
+    [`POST ${URL}/observabilidade/regime-geral`]: {
+      body: {
+        objetos: [
+          {
+            nObj: 1,
+            estadoItem: 'INCONSISTENCIA_ENTRADA',
+            erros: [{ code: 'REG-006', title: 'CST incompatível com cClassTrib', detail: 'exemplo' }],
+          },
+        ],
+      },
+    },
+  })
+  const r = await lote.validarXmlIbsCbsOficial(xml, 'nfe-55-com-divergencia-cst.xml', {
+    fetchImpl,
+    env: envUrl(),
+  })
+  assert.equal(r.comparado, false)
+  assert.equal(r.erros.some((e) => /IBSCBSTot/.test(e)), false)
+  const entrada = r.itens[0].divergencias.find((d) => d.codigo === 'entrada')
+  assert.ok(entrada)
+  assert.match(entrada.detalhe, /REG-006/)
+})
+
+test('totais ausentes continuam erro quando o item foi calculado', async () => {
+  const oficial = espelhoNotaOk()
+  delete oficial.total
+  const fetchImpl = fetchRoteado({
+    [`GET ${URL}`]: { status: 404, body: '' },
+    [`POST ${URL}/base-calculo/base-calculo-unificada`]: { body: { baseRG: 100, avisos: [] } },
+    [`POST ${URL}/observabilidade/regime-geral`]: { body: oficial },
+  })
+  const r = await lote.validarXmlIbsCbsOficial(ler('nfe-55-ok.xml'), 'ok.xml', { fetchImpl, env: envUrl() })
+  assert.equal(r.comparado, false)
+  assert.match(r.erros.join(' '), /IBSCBSTot/)
+})
