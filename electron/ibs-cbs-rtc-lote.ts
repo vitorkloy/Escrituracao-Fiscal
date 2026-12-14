@@ -6,6 +6,7 @@ import {
   montarBaseUnificada,
   montarOperacaoRtc,
   type NotaIbsCbsXml,
+  type OperacaoRtc,
 } from './ibs-cbs-rtc-analise'
 import {
   compararNotaComOficial,
@@ -16,7 +17,6 @@ import {
 import {
   CalculadoraIndisponivel,
   CalculadoraRespostaHttp,
-  mensagemCalculadoraIndisponivel,
   postBaseCalculoUnificada,
   postObservabilidadeRegimeGeral,
   urlCalculadoraRtc,
@@ -112,8 +112,9 @@ async function basesDaNota(
   nota: NotaIbsCbsXml,
   fetchImpl: FetchRtc,
   env: NodeJS.ProcessEnv
-): Promise<Map<number, BaseOficialItem>> {
+): Promise<{ bases: Map<number, BaseOficialItem>; erros: string[] }> {
   const bases = new Map<number, BaseOficialItem>()
+  const erros: string[] = []
   for (const item of nota.itens) {
     if (!item.grupoPresente) continue
     const temComponente = Object.values(item.componentes).some((v) => v != null)
@@ -122,14 +123,44 @@ async function basesDaNota(
       const data = await postBaseCalculoUnificada(montarBaseUnificada(nota, item), fetchImpl, env)
       const o = (data ?? {}) as { baseRG?: unknown; avisos?: unknown }
       const avisos = Array.isArray(o.avisos) ? o.avisos.map((a) => String(a)) : []
+      if (num(o.baseRG) == null) {
+        erros.push(`Item ${item.numero}: a calculadora não devolveu baseRG.`)
+      }
       bases.set(item.numero, { baseRG: num(o.baseRG), avisos })
     } catch (err) {
       if (err instanceof CalculadoraIndisponivel) throw err
       const msg = err instanceof Error ? err.message : String(err)
-      bases.set(item.numero, { baseRG: null, avisos: [`Base unificada do item ${item.numero}: ${msg}`] })
+      const texto = `Base unificada do item ${item.numero}: ${msg}`
+      erros.push(texto)
+      bases.set(item.numero, { baseRG: null, avisos: [texto] })
     }
   }
-  return bases
+  return { bases, erros }
+}
+
+function itensForaDaCalculadora(nota: NotaIbsCbsXml): string[] {
+  return nota.itens
+    .filter((item) => item.grupoPresente && !(item.cst && item.cClassTrib))
+    .map(
+      (item) =>
+        `Item ${item.numero}: sem CST ou cClassTrib completos. Este item não foi enviado à calculadora oficial.`
+    )
+}
+
+function coberturaDaResposta(operacao: OperacaoRtc, resposta: RespostaObservabilidade): string[] {
+  const erros: string[] = []
+  if (!Array.isArray(resposta.objetos)) {
+    return ['A calculadora oficial não devolveu a lista de itens. A conferência não foi concluída.']
+  }
+  for (const item of operacao.itens) {
+    const numero = Number(item.numero)
+    const achou = resposta.objetos.some((o) => Number(o.nObj) === numero)
+    if (!achou) erros.push(`Item ${numero}: a calculadora não devolveu o objeto deste item.`)
+  }
+  if (!resposta.total?.tribCalc?.IBSCBSTot) {
+    erros.push('A calculadora oficial não devolveu os totais IBSCBSTot.')
+  }
+  return erros
 }
 
 export async function validarXmlIbsCbsOficial(
@@ -157,29 +188,27 @@ export async function validarXmlIbsCbsOficial(
     })
   }
 
+  const fora = itensForaDaCalculadora(nota)
   const operacao = montarOperacaoRtc(nota)
   if (operacao.itens.length === 0) {
-    const comparado = compararNotaComOficial(nota, {}, new Map())
-    return {
-      arquivo,
-      disponivel: true,
-      comparado: true,
+    return notaVazia(arquivo, {
       chave: nota.chave,
       modelo: nota.modelo,
-      itens: nota.itens.map((item, i) => ({
+      itens: nota.itens.map((item) => ({
         numero: item.numero,
         cstXml: item.cst,
         cClassTribXml: item.cClassTrib,
-        divergencias: comparado.itens[i]?.divergencias ?? [],
-        avisos: comparado.itens[i]?.avisos ?? [],
+        divergencias: [],
+        avisos: fora.filter((e) => e.startsWith(`Item ${item.numero}:`)),
       })),
-      totais: [],
-      erros: [],
+      erros: fora.length
+        ? fora
+        : ['Nenhum item com CST e cClassTrib para enviar à calculadora oficial.'],
       avisos: nota.avisos,
-    }
+    })
   }
 
-  const bases = await basesDaNota(nota, fetchImpl, env)
+  const { bases, erros: errosBase } = await basesDaNota(nota, fetchImpl, env)
   let resposta: RespostaObservabilidade
   try {
     resposta = comoObservabilidade(await postObservabilidadeRegimeGeral(operacao, fetchImpl, env))
@@ -191,16 +220,18 @@ export async function validarXmlIbsCbsOficial(
       comparado: false,
       chave: nota.chave,
       modelo: nota.modelo,
-      erros: [msg],
+      erros: [...fora, ...errosBase, msg],
       avisos: nota.avisos,
     })
   }
 
+  const errosCobertura = coberturaDaResposta(operacao, resposta)
   const comparado = compararNotaComOficial(nota, resposta, bases)
+  const erros = [...fora, ...errosBase, ...errosCobertura]
   return {
     arquivo,
     disponivel: true,
-    comparado: true,
+    comparado: erros.length === 0,
     chave: nota.chave,
     modelo: nota.modelo,
     itens: nota.itens.map((item, i) => ({
@@ -208,10 +239,10 @@ export async function validarXmlIbsCbsOficial(
       cstXml: item.cst,
       cClassTribXml: item.cClassTrib,
       divergencias: comparado.itens[i]?.divergencias ?? [],
-      avisos: [...nota.avisos, ...(comparado.itens[i]?.avisos ?? [])],
+      avisos: [...(comparado.itens[i]?.avisos ?? []), ...fora.filter((e) => e.startsWith(`Item ${item.numero}:`))],
     })),
     totais: comparado.totais,
-    erros: [],
+    erros,
     avisos: nota.avisos,
   }
 }
@@ -237,6 +268,16 @@ async function gravarXlsx(destino: string, notas: NotaRelatorioOficial[]): Promi
     for (const erro of nota.erros) {
       sh.addRow([nota.arquivo, nota.chave, nota.modelo, '', 'erro', '', '', erro])
       linhas += 1
+    }
+    for (const aviso of nota.avisos) {
+      sh.addRow([nota.arquivo, nota.chave, nota.modelo, '', 'aviso', '', '', aviso])
+      linhas += 1
+    }
+    for (const item of nota.itens) {
+      for (const aviso of item.avisos) {
+        sh.addRow([nota.arquivo, nota.chave, nota.modelo, item.numero, 'aviso', '', '', aviso])
+        linhas += 1
+      }
     }
   }
   if (linhas === 0) {
@@ -295,24 +336,37 @@ export async function validarPastaIbsCbsOficial(
   }
 
   const notas: NotaRelatorioOficial[] = []
-  try {
-    for (const relativo of lista.arquivos) {
-      const caminho = path.join(pasta, relativo)
-      const xml = fs.readFileSync(caminho, 'utf8')
-      notas.push(await validarXmlIbsCbsOficial(xml, relativo, { fetchImpl, env }))
+  for (const relativo of lista.arquivos) {
+    const caminho = path.join(pasta, relativo)
+    let xml = ''
+    try {
+      xml = fs.readFileSync(caminho, 'utf8')
+    } catch (err) {
+      notas.push(
+        notaVazia(relativo, {
+          erros: [`Não foi possível ler o XML: ${err instanceof Error ? err.message : String(err)}`],
+        })
+      )
+      continue
     }
-  } catch (err) {
-    const mensagem =
-      err instanceof CalculadoraIndisponivel
-        ? err.message
-        : mensagemCalculadoraIndisponivel(status.url, err instanceof Error ? err.message : String(err))
-    return {
-      disponivel: false,
-      comparado: notas.length > 0,
-      url: status.url,
-      mensagem,
-      notas,
-      resumo: resumoDe(notas),
+    try {
+      notas.push(await validarXmlIbsCbsOficial(xml, relativo, { fetchImpl, env }))
+    } catch (err) {
+      if (err instanceof CalculadoraIndisponivel) {
+        return {
+          disponivel: false,
+          comparado: false,
+          url: status.url,
+          mensagem: err.message,
+          notas,
+          resumo: resumoDe(notas),
+        }
+      }
+      notas.push(
+        notaVazia(relativo, {
+          erros: [err instanceof Error ? err.message : String(err)],
+        })
+      )
     }
   }
 
@@ -327,13 +381,18 @@ export async function validarPastaIbsCbsOficial(
     mensagem = `Relatório em tela pronto, mas o XLSX não foi gravado: ${err instanceof Error ? err.message : String(err)}`
   }
 
+  const incompletas = notas.filter((n) => !n.comparado).length
   if (notas.length === 0) {
     mensagem = mensagem ?? 'Nenhum XML de NF-e (55) ou NFC-e (65) encontrado na pasta.'
+  } else if (incompletas > 0) {
+    mensagem =
+      mensagem ??
+      `${incompletas} nota(s) não tiveram a conferência oficial completa. O detalhe está em cada nota.`
   }
 
   return {
     disponivel: true,
-    comparado: true,
+    comparado: notas.length > 0 && incompletas === 0,
     url: status.url,
     mensagem,
     arquivoXlsx,

@@ -53,10 +53,17 @@ export interface ComponentesBaseXml {
   vFrete: number | null
   vSeg: number | null
   vOutro: number | null
+  vII: number | null
+  vIS: number | null
   vDesc: number | null
   vPIS: number | null
   vCOFINS: number | null
   vICMS: number | null
+  vICMSUFDest: number | null
+  vFCP: number | null
+  vFCPUFDest: number | null
+  vICMSMono: number | null
+  vISSQN: number | null
 }
 
 export interface ItemIbsCbsXml {
@@ -169,6 +176,51 @@ export function extrairTotaisIbscbs(xml: string): TotaisIbsCbsNota {
   }
 }
 
+const CAMPOS_BASE_EXTRA = ['vII', 'vIS', 'vICMSUFDest', 'vFCP', 'vFCPUFDest', 'vICMSMono', 'vISSQN'] as const
+
+function valorTag(data: unknown, nome: string, max = 8): number | null {
+  if (data == null || max < 0 || typeof data !== 'object') return null
+  if (Array.isArray(data)) {
+    for (const el of data) {
+      const n = valorTag(el, nome, max - 1)
+      if (n != null) return n
+    }
+    return null
+  }
+  const o = data as Record<string, unknown>
+  if (nome in o) {
+    const n = numDe(o[nome])
+    if (n != null) return n
+  }
+  for (const [k, v] of Object.entries(o)) {
+    if (k.startsWith('@_') || !v || typeof v !== 'object') continue
+    const n = valorTag(v, nome, max - 1)
+    if (n != null) return n
+  }
+  return null
+}
+
+/** Componentes da base oficial que não vêm na linha do relatório (II, IS, FCP, DIFAL, monofásico, ISSQN). */
+function componentesExtrasPorItem(xml: string): Array<Partial<ComponentesBaseXml>> {
+  let parsed: unknown
+  try {
+    parsed = xmlParser.parse(xml)
+  } catch {
+    return []
+  }
+  const inf = acharObjeto(parsed, 'infNFe') as Record<string, unknown> | null
+  if (!inf?.det) return []
+  const dets = Array.isArray(inf.det) ? inf.det : [inf.det]
+  return dets.map((det) => {
+    const extra: Partial<ComponentesBaseXml> = {}
+    for (const nome of CAMPOS_BASE_EXTRA) {
+      const n = valorTag(det, nome)
+      if (n != null) extra[nome] = n
+    }
+    return extra
+  })
+}
+
 function digitos(valor: string, tamanho: number): string {
   const d = valor.replace(/\D/g, '')
   if (!d) return ''
@@ -197,6 +249,7 @@ export function analisarXmlIbsCbs(xml: string): NotaIbsCbsXml {
     )
   }
   const unidades = [...xml.matchAll(/<(?:[\w.-]+:)?uCom>([^<]*)</gi)].map((m) => m[1].trim())
+  const extras = componentesExtrasPorItem(xml)
 
   const itens: ItemIbsCbsXml[] = extraido.linhas.map((l, i) => {
     const cst = digitos(l.ibsCbsCst, 3)
@@ -228,10 +281,17 @@ export function analisarXmlIbsCbs(xml: string): NotaIbsCbsXml {
         vFrete: l.vFrete,
         vSeg: l.vSeg,
         vOutro: l.vOutro,
+        vII: extras[i]?.vII ?? null,
+        vIS: extras[i]?.vIS ?? null,
         vDesc: l.vDesc,
         vPIS: l.pisValor,
         vCOFINS: l.cofinsValor,
         vICMS: l.icmsValor,
+        vICMSUFDest: extras[i]?.vICMSUFDest ?? null,
+        vFCP: extras[i]?.vFCP ?? null,
+        vFCPUFDest: extras[i]?.vFCPUFDest ?? null,
+        vICMSMono: extras[i]?.vICMSMono ?? null,
+        vISSQN: extras[i]?.vISSQN ?? null,
       },
       grupoPresente,
     }

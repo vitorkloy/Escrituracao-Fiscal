@@ -84,7 +84,10 @@ export function ValidacaoIbsCbsOficialPanel({
       return
     }
     const escolhida = await window.electron.fs.selecionarPasta()
-    if (escolhida) setPasta(escolhida)
+    if (escolhida) {
+      setPasta(escolhida)
+      setResultado(null)
+    }
   }
 
   async function verificar() {
@@ -100,7 +103,10 @@ export function ValidacaoIbsCbsOficialPanel({
       setStatusOk(s.disponivel)
       showToast(s.disponivel ? 'ok' : 'erro', s.mensagem)
     } catch (err) {
-      showToast('erro', err instanceof Error ? err.message : 'Falha ao consultar a calculadora.')
+      const mensagem = err instanceof Error ? err.message : 'Falha ao consultar a calculadora.'
+      setStatusOk(false)
+      setStatusMsg(mensagem)
+      showToast('erro', mensagem)
     } finally {
       setOcupado(false)
     }
@@ -122,8 +128,18 @@ export function ValidacaoIbsCbsOficialPanel({
       setResultado(r)
       setStatusUrl(r.url)
       setStatusOk(r.disponivel)
+      setStatusMsg(
+        r.mensagem ||
+          (r.disponivel
+            ? 'Conferência concluída com a calculadora oficial.'
+            : 'Calculadora oficial indisponível.')
+      )
       if (!r.disponivel) {
         showToast('erro', r.mensagem || 'Calculadora oficial indisponível.')
+        return
+      }
+      if (!r.comparado) {
+        showToast('erro', r.mensagem || 'A conferência oficial não foi concluída.')
         return
       }
       showToast(
@@ -184,7 +200,10 @@ export function ValidacaoIbsCbsOficialPanel({
           <input
             id="pasta-ibs-oficial"
             value={pasta}
-            onChange={(e) => setPasta(e.target.value)}
+            onChange={(e) => {
+              setPasta(e.target.value)
+              setResultado(null)
+            }}
             placeholder="ex.: /caminho/Escrituracao-Fiscal/exemplos/ibs-cbs"
             className="flex-1 px-3 py-2 rounded text-sm font-mono bg-[var(--bg-raised)] border border-[var(--border)] text-[var(--text-primary)]"
             disabled={ocupado}
@@ -269,12 +288,26 @@ export function ValidacaoIbsCbsOficialPanel({
                 {erro}
               </p>
             ))}
-            {nota.itens.map((item) => (
+            {nota.avisos.map((aviso) => (
+              <p key={aviso} className="text-xs text-[var(--text-muted)] mb-2">
+                {aviso}
+              </p>
+            ))}
+            {nota.itens.map((item) => {
+              const semDivergencia =
+                nota.comparado && item.divergencias.length === 0 && item.avisos.length === 0
+              return (
               <div key={item.numero} className="mb-3">
                 <p className="text-xs text-[var(--text-secondary)] mb-1">
                   Item {item.numero} · CST {item.cstXml || '—'} · cClassTrib {item.cClassTribXml || '—'}
-                  {item.divergencias.length === 0 ? ' · sem divergência' : ''}
+                  {semDivergencia ? ' · sem divergência' : ''}
+                  {!semDivergencia && item.divergencias.length === 0 ? ' · conferência incompleta' : ''}
                 </p>
+                {item.avisos.map((aviso) => (
+                  <p key={aviso} className="text-xs text-[var(--text-muted)] mb-1">
+                    {aviso}
+                  </p>
+                ))}
                 {item.divergencias.length > 0 && (
                   <div className="overflow-auto rounded border border-[var(--border)]">
                     <table className="w-full text-xs">
@@ -300,7 +333,8 @@ export function ValidacaoIbsCbsOficialPanel({
                   </div>
                 )}
               </div>
-            ))}
+              )
+            })}
             {nota.totais.length > 0 && (
               <div>
                 <p className="text-xs font-semibold text-[var(--text-primary)] mb-1">Totais IBSCBSTot</p>

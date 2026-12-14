@@ -116,9 +116,8 @@ function grupoAliq(g: unknown): { p: number | null; pRed: number | null; pEfet: 
   }
 }
 
-function objetoDoItem(resposta: RespostaObservabilidade, numero: number, indice: number): ObjetoObservabilidade | undefined {
-  const lista = resposta.objetos ?? []
-  return lista.find((o) => Number(o.nObj) === numero) ?? lista[indice]
+function objetoDoItem(resposta: RespostaObservabilidade, numero: number): ObjetoObservabilidade | undefined {
+  return (resposta.objetos ?? []).find((o) => Number(o.nObj) === numero)
 }
 
 export function compararItemComOficial(
@@ -288,10 +287,10 @@ export function compararNotaComOficial(
   itens: Array<{ numero: number; divergencias: DivergenciaRtc[]; avisos: string[] }>
   totais: DivergenciaRtc[]
 } {
-  const itens = nota.itens.map((item, indice) => {
+  const itens = nota.itens.map((item) => {
     const { divergencias, avisos } = compararItemComOficial(
       item,
-      objetoDoItem(resposta, item.numero, indice),
+      objetoDoItem(resposta, item.numero),
       bases.get(item.numero),
       nota.ano
     )

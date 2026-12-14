@@ -56,6 +56,16 @@ function encurtar(texto: string): string {
   return `${limpo.slice(0, 400)}…`
 }
 
+function falhaDeTransporte(err: unknown, base: string, timeoutMs: number): CalculadoraIndisponivel {
+  const abortado = err instanceof Error && err.name === 'AbortError'
+  const detalhe = abortado
+    ? `tempo esgotado (${timeoutMs} ms)`
+    : err instanceof Error
+      ? err.message
+      : String(err)
+  return new CalculadoraIndisponivel(base, detalhe)
+}
+
 async function pedir(
   url: string,
   init: RequestInit,
@@ -68,13 +78,7 @@ async function pedir(
   try {
     return await fetchImpl(url, { ...init, signal: controle.signal })
   } catch (err) {
-    const abortado = err instanceof Error && err.name === 'AbortError'
-    const detalhe = abortado
-      ? `tempo esgotado (${timeoutMs} ms)`
-      : err instanceof Error
-        ? err.message
-        : String(err)
-    throw new CalculadoraIndisponivel(base, detalhe)
+    throw falhaDeTransporte(err, base, timeoutMs)
   } finally {
     clearTimeout(timer)
   }
@@ -120,24 +124,35 @@ async function postJson(
 ): Promise<unknown> {
   const base = urlCalculadoraRtc(env)
   const url = `${base}${caminho}`
-  const res = await pedir(
-    url,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(corpo),
-    },
-    timeoutMs,
-    fetchImpl,
-    base
-  )
-  const texto = await res.text()
-  if (!res.ok) throw new CalculadoraRespostaHttp(res.status, texto)
-  if (!texto.trim()) return {}
+  const controle = new AbortController()
+  const timer = setTimeout(() => controle.abort(), timeoutMs)
   try {
-    return JSON.parse(texto) as unknown
-  } catch {
-    throw new CalculadoraRespostaHttp(res.status, `corpo não é JSON: ${texto}`)
+    let res: Response
+    try {
+      res = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(corpo),
+        signal: controle.signal,
+      })
+    } catch (err) {
+      throw falhaDeTransporte(err, base, timeoutMs)
+    }
+    let texto: string
+    try {
+      texto = await res.text()
+    } catch (err) {
+      throw falhaDeTransporte(err, base, timeoutMs)
+    }
+    if (!res.ok) throw new CalculadoraRespostaHttp(res.status, texto)
+    if (!texto.trim()) throw new CalculadoraRespostaHttp(res.status, 'corpo vazio')
+    try {
+      return JSON.parse(texto) as unknown
+    } catch {
+      throw new CalculadoraRespostaHttp(res.status, `corpo não é JSON: ${texto}`)
+    }
+  } finally {
+    clearTimeout(timer)
   }
 }
 

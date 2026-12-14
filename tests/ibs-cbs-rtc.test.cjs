@@ -253,3 +253,116 @@ test('calculadora fora do ar degrada com mensagem clara e não finge conferênci
   assert.match(r.mensagem, /8080/)
   assert.equal(fs.existsSync(path.join(dir, 'validacao_ibs_cbs_oficial.xlsx')), false)
 })
+
+test('vII do XML entra na base enviada à calculadora', () => {
+  const xml = ler('nfe-55-ok.xml').replace(
+    '</imposto>',
+    '<II><vBC>100.00</vBC><vII>20.00</vII></II></imposto>'
+  )
+  const nota = analise.analisarXmlIbsCbs(xml)
+  assert.equal(nota.itens[0].componentes.vII, 20)
+  assert.equal(nota.itens[0].componentes.vProd, 100)
+  const corpo = analise.montarBaseUnificada(nota, nota.itens[0])
+  assert.equal(corpo.vII, 20)
+  assert.equal(corpo.vProd, 100)
+})
+
+test('objeto oficial só casa pelo número do item', () => {
+  const nota = analise.analisarXmlIbsCbs(ler('nfe-55-ok.xml'))
+  const item = nota.itens[0]
+  const sintetica = { ...nota, itens: [item, { ...item, numero: 2 }] }
+  const oficial = resposta(
+    [objeto(2, { vBc: 100, pUf: 0.1, vUf: 0.1, pMun: 0, vMun: 0, vIbs: 0.1, pCbs: 0.9, vCbs: 0.9 })],
+    { vBc: 100, vUf: 0.1, vMun: 0, vIbs: 0.1, vCbs: 0.9 }
+  )
+  const cmp = comparar.compararNotaComOficial(sintetica, oficial, new Map())
+  assert.match(cmp.itens[0].avisos.join(' '), /não devolveu/)
+  assert.equal(cmp.itens[0].divergencias.some((d) => d.campo === 'vCBS'), false)
+  assert.equal(cmp.itens[1].avisos.length, 0)
+})
+
+test('item sem cClassTrib não é marcado como conferido', async () => {
+  const xml = ler('nfe-55-ok.xml').replace(/<cClassTrib>000001<\/cClassTrib>/, '')
+  let chamadas = 0
+  const fetchImpl = async () => {
+    chamadas += 1
+    return { ok: true, status: 200, text: async () => '{}' }
+  }
+  const r = await lote.validarXmlIbsCbsOficial(xml, 'sem-class.xml', { fetchImpl, env: envUrl() })
+  assert.equal(chamadas, 0)
+  assert.equal(r.comparado, false)
+  assert.match(r.erros.join(' '), /cClassTrib/)
+})
+
+test('corpo vazio da calculadora não vira conferência limpa', async () => {
+  const fetchImpl = fetchRoteado({
+    [`GET ${URL}`]: { status: 404, body: '' },
+    [`POST ${URL}/base-calculo/base-calculo-unificada`]: { body: { baseRG: 100, avisos: [] } },
+    [`POST ${URL}/observabilidade/regime-geral`]: { status: 200, body: '' },
+  })
+  const r = await lote.validarXmlIbsCbsOficial(ler('nfe-55-ok.xml'), 'ok.xml', { fetchImpl, env: envUrl() })
+  assert.equal(r.comparado, false)
+  assert.match(r.erros.join(' '), /corpo vazio|HTTP/)
+})
+
+test('HTTP 400 na base fica visível e a nota não fica limpa', async () => {
+  const fetchImpl = fetchRoteado({
+    [`GET ${URL}`]: { status: 404, body: '' },
+    [`POST ${URL}/base-calculo/base-calculo-unificada`]: { status: 400, body: 'entrada invalida' },
+    [`POST ${URL}/observabilidade/regime-geral`]: { body: espelhoNotaOk() },
+  })
+  const r = await lote.validarXmlIbsCbsOficial(ler('nfe-55-ok.xml'), 'ok.xml', { fetchImpl, env: envUrl() })
+  assert.equal(r.comparado, false)
+  assert.match(r.erros.join(' '), /HTTP 400/)
+  assert.equal(r.itens[0].divergencias.length, 0)
+})
+
+test('falha ao ler um XML do lote não vira queda da calculadora', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'efis-rtc-leitura-'))
+  fs.copyFileSync(path.join(FIX, 'nfe-55-ok.xml'), path.join(dir, 'a.xml'))
+  fs.copyFileSync(path.join(FIX, 'nfe-55-ok.xml'), path.join(dir, 'b.xml'))
+  const segundo = fs.readdirSync(dir).filter((n) => n.endsWith('.xml'))[1]
+  let apagou = false
+  const fetchImpl = async (url, init) => {
+    const metodo = (init && init.method) || 'GET'
+    if (metodo === 'GET') return { ok: true, status: 404, text: async () => '' }
+    if (String(url).includes('observabilidade') && !apagou) {
+      apagou = true
+      fs.unlinkSync(path.join(dir, segundo))
+    }
+    const body = String(url).includes('base-calculo')
+      ? { baseRG: 100, avisos: [] }
+      : espelhoNotaOk()
+    return { ok: true, status: 200, text: async () => JSON.stringify(body) }
+  }
+  const r = await lote.validarPastaIbsCbsOficial(dir, { fetchImpl, env: envUrl() })
+  assert.equal(r.disponivel, true)
+  assert.equal(r.comparado, false)
+  assert.equal(r.notas.length, 2)
+  assert.match(r.notas.map((n) => n.erros.join(' ')).join(' '), /Não foi possível ler/)
+  assert.equal(r.mensagem.includes('não respondeu'), false)
+  assert.ok(r.arquivoXlsx && fs.existsSync(r.arquivoXlsx))
+})
+
+test('queda no meio do corpo da resposta é indisponibilidade da calculadora', async () => {
+  const fetchImpl = async (url, init) => {
+    const metodo = (init && init.method) || 'GET'
+    if (metodo === 'GET') return { ok: true, status: 200, text: async () => '' }
+    if (String(url).includes('base-calculo')) {
+      return { ok: true, status: 200, text: async () => JSON.stringify({ baseRG: 100, avisos: [] }) }
+    }
+    return {
+      ok: true,
+      status: 200,
+      text: async () => {
+        throw new Error('socket hang up')
+      },
+    }
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'efis-rtc-corpo-'))
+  fs.copyFileSync(path.join(FIX, 'nfe-55-ok.xml'), path.join(dir, 'ok.xml'))
+  const r = await lote.validarPastaIbsCbsOficial(dir, { fetchImpl, env: envUrl() })
+  assert.equal(r.disponivel, false)
+  assert.match(r.mensagem, /não respondeu/)
+  assert.match(r.mensagem, /socket hang up/)
+})
