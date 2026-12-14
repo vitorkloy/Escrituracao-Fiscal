@@ -350,6 +350,34 @@ declare global {
           xMotivo?: string
         }>
         portalCancelar(): Promise<{ ok: boolean }>
+        baixaChavesStatus(): Promise<{
+          modo: 'simulacao' | 'homologacao' | 'producao'
+          certificadoInformado: boolean
+          intervaloMs: number
+        }>
+        baixaChaves(opts: { pastaRaiz: string; texto: string; cUFAutor: string }): Promise<{
+          ok: boolean
+          modo: 'simulacao' | 'homologacao' | 'producao'
+          mensagem?: string
+          errosLista: string[]
+          itens: Array<{
+            cnpj: string
+            chave: string
+            status: string
+            cStat?: string
+            mensagem: string
+            caminho?: string
+          }>
+          resumo: {
+            baixados: number
+            jaExistiam: number
+            adiados: number
+            naoEncontrados: number
+            bloqueados: number
+            naoSuportados: number
+            erros: number
+          }
+        }>
         onPortalProgress(
           cb: (p: {
             tipo: 'inicio' | 'chave' | 'status' | 'concluido' | 'erro'

@@ -5,6 +5,7 @@ dist-electron/
 out/
 *.log
 .DS_Store
+.env
 .env*.local
 .env
 wsdl-listagem.xml

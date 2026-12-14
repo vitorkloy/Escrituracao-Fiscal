@@ -79,6 +79,7 @@ import {
   listarXmlsValidacaoIbsCbs,
 } from './relatorio-validacao-ibs-cbs'
 import { carregarEnvLocal } from './carregar-env'
+import { executarBaixaChaves, statusModoBaixa } from './nfe-baixa-chaves'
 import { verificarCalculadoraRtc } from './ibs-cbs-rtc-cliente'
 import { validarPastaIbsCbsOficial } from './ibs-cbs-rtc-lote'
 
@@ -1722,6 +1723,13 @@ ipcMain.handle(
 )
 
 ipcMain.handle('nfe:portal-cancelar', () => ({ ok: cancelarPortalNacional() }))
+
+ipcMain.handle('nfe:baixa-chaves-status', () => statusModoBaixa())
+
+ipcMain.handle(
+  'nfe:baixa-chaves',
+  async (_e, opts: { pastaRaiz: string; texto: string; cUFAutor: string }) => executarBaixaChaves(opts)
+)
 
 ipcMain.handle(
   'nfe:sync-dist-dfe',

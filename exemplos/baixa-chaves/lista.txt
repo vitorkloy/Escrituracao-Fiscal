@@ -1,0 +1,9 @@
+# Empresa fictícia. O modo simulação não chama a SEFAZ nem usa certificado.
+# A primeira chave (modelo 55) é baixada. A segunda termina em 137 e bloqueia o CNPJ por 1 h.
+# A terceira também é NF-e e fica adiada, sem nova consulta. A quarta é NFC-e (modelo 65):
+# fica como não suportada e não vai para a SEFAZ.
+11222333000181
+35260111222333000181550010000000011000000011
+35260111222333000181550010000000011000000137
+35260111222333000181550010000000011000000022
+35260111222333000181650010000000021000000028

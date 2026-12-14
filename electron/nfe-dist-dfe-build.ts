@@ -32,6 +32,8 @@ export function montarDistDfeIntConsultaChave(params: {
   cnpj14: string
   cUFAutor: string
   chave: string
+  /** 1 produção, 2 homologação. O padrão segue o restante do app (produção). */
+  tpAmb?: '1' | '2'
 }): string {
   const cnpj = params.cnpj14.replace(/\D/g, '')
   if (cnpj.length !== 14) throw new Error('CNPJ deve ter 14 dígitos.')
@@ -39,9 +41,10 @@ export function montarDistDfeIntConsultaChave(params: {
   if (!/^\d{2}$/.test(uf)) throw new Error('cUFAutor inválido (2 dígitos IBGE).')
   const chave = params.chave.replace(/\D/g, '')
   if (chave.length !== 44) throw new Error('Chave de acesso deve ter 44 dígitos.')
+  const tpAmb = params.tpAmb === '2' ? '2' : TP_AMB_PRODUCAO
   return (
     `<distDFeInt xmlns="${NAMESPACE_NFE}" versao="${DIST_DFE_VERSAO}">` +
-    `<tpAmb>${TP_AMB_PRODUCAO}</tpAmb>` +
+    `<tpAmb>${tpAmb}</tpAmb>` +
     `<cUFAutor>${uf}</cUFAutor>` +
     `<CNPJ>${cnpj}</CNPJ>` +
     `<consChNFe><chNFe>${chave}</chNFe></consChNFe>` +

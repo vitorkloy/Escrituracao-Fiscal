@@ -149,7 +149,7 @@ const MANUAL_SECOES_MODULOS: ManualSectionData[] = [
       </>,
       <>
         <strong>Abas:</strong> <strong>Certificado</strong>, <strong>Baixar documentos</strong>,{' '}
-        <strong>Importar saída</strong>, <strong>Recepção evento</strong>.
+        <strong>Baixar por chaves</strong>, <strong>Importar saída</strong>, <strong>Recepção evento</strong>.
       </>,
       <>
         <strong>Fluxo guiado (saída):</strong> (1) <strong>Sincronizar fila</strong> — grava resumos e eventos com as
@@ -169,6 +169,15 @@ const MANUAL_SECOES_MODULOS: ManualSectionData[] = [
       <>
         <strong>Bloqueio (código 656):</strong> a tela mostra um temporizador (~1 h). Não recomece a fila do zero sem
         necessidade.
+      </>,
+      <>
+        <strong>Baixar por chaves:</strong> cole o CNPJ e as chaves de NF-e (modelo 55). O app consulta o
+        NFeDistribuicaoDFe (<span className="font-mono">consChNFe</span>) e grava em{' '}
+        <span className="font-mono">CNPJ/ano/mês</span>. Depois de cStat 137 ou 656, o CNPJ espera 1 hora. NFC-e
+        (modelo 65) não entra: só SP tem o SAE-NFC-e, e só com o e-CNPJ do titular. O modo{' '}
+        <span className="font-mono">simulacao</span> (padrão) não usa certificado. Em homologação ou produção, o A1
+        vem de <span className="font-mono">EFIS_A1_PFX_PATH</span> e <span className="font-mono">EFIS_A1_SENHA</span>.
+        A senha não é gravada nem mostrada.
       </>,
       <>
         <strong>Recepção de evento:</strong> cole o XML do evento (ciência etc.) e envie. Uso avançado — a maioria dos

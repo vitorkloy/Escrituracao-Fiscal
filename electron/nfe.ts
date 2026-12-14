@@ -109,12 +109,13 @@ export async function nfeRecepcaoEventoNF(
 export async function nfeDistDFeInteresse(
   _config: ConfigCertNfe,
   nfeDadosMsgInnerXml: string,
-  agente: https.Agent
+  agente: https.Agent,
+  url: string = ENDPOINTS_AN_PRODUCAO.distribuicaoDFe
 ): Promise<string> {
   void _config
   const envelope = soapEnvelopeDistribuicaoDFe(nfeDadosMsgInnerXml)
   return postSoap(
-    ENDPOINTS_AN_PRODUCAO.distribuicaoDFe,
+    url,
     envelope,
     { soapAction: 'http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe/nfeDistDFeInteresse' },
     agente
